@@ -845,6 +845,9 @@ const IMG_HOSTS = new Set([
   // Next rotation (2026-11-23): feed + article images all moved to this
   // host; verified the same key/IV decrypts it (bytes → ffd8 JPEG).
   "pic.mmgbaa.cn",
+  // Next rotation (2026-12-04): covers on 51cg1 node moved here; verified
+  // the same key/IV decrypts it (279888-byte ct → ffd8 JPEG 1300x640).
+  "pic.ksfwni.cn",
 ]);
 
 export function isCg51ImageHost(host: string): boolean {
