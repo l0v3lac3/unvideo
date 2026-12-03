@@ -93,7 +93,17 @@ async function fetchText(target: string, referer: string | undefined): Promise<s
       signal: ctrl.signal,
       redirect: "follow",
     });
-    if (!res.ok) throw new HttpError(502, `upstream returned ${res.status}`);
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      console.error(
+        "[cg51 fetchText] upstream non-ok:",
+        target,
+        res.status,
+        "body[:300]:",
+        body.slice(0, 300),
+      );
+      throw new HttpError(502, `upstream returned ${res.status}`);
+    }
     return res.text();
   } finally {
     clearTimeout(timer);
@@ -300,6 +310,27 @@ function matchCardCover(scope: string): string {
   );
 }
 
+/** Publish date from a card block. Two generations of markup coexist:
+ *  - old skin: <meta itemprop="datePublished" content="...">
+ *  - new skin: <time itemprop="datePublished" datetime="...">
+ *  (a <meta itemprop="dateModified"> also appears but is NOT the publish date). */
+function matchPub(block: string): string {
+  return block.match(/itemprop="datePublished" (?:content|datetime)="([^"]+)"/)?.[1] ?? "";
+}
+
+/** Category names from a card block, handling both skins:
+ *  - old: a single span right after the datePublished span, comma-separated;
+ *  - new: <span class="post-card-categories"> with <span class="post-card-tag">X</span> children. */
+function matchCategories(block: string): string[] {
+  const old = block.match(
+    /itemprop="datePublished" content="[^"]*"[^>]*>[^<]*<\/span>\s*<span>([^<]*?)<\/span>/,
+  );
+  if (old) {
+    return old[1].replace(/[•]/g, "").split(",").map(c => c.trim()).filter(Boolean);
+  }
+  return [...block.matchAll(/class="post-card-tag">([^<]*)</g)].map(m => m[1].trim()).filter(Boolean);
+}
+
 /** Parse one feed/list page (home or category) into items + total pages. */
 export function parseFeed(html: string, node: string, path: string, page: number): RawFeedResult {
   const base = node.replace(/\/+$/, "");
@@ -309,7 +340,7 @@ export function parseFeed(html: string, node: string, path: string, page: number
     if (!url) continue;
     const title = block.match(/itemprop="headline">\s*([^<]+?)\s*</);
     const coverUrl = matchCardCover(block);
-    const pub = block.match(/itemprop="datePublished" content="([^"]+)"/);
+    const pub = matchPub(block);
     // Station promo/ad cards (Meme coin, 招募, 抽奖, 福利) omit the whole
     // post-card-info meta row (no author / date / category span). Legit
     // articles always carry datePublished. Skip the promo cards entirely —
@@ -322,11 +353,7 @@ export function parseFeed(html: string, node: string, path: string, page: number
       block.match(
         /itemprop="author" itemtype="http:\/\/schema.org\/Person">\s*<meta itemprop="name" content="([^"]*)"/,
       );
-    // Category span is the span right after the datePublished span (no bullets
-    // on one skin, a trailing "• " on the other — strip bullets below).
-    const cats = block.match(
-      /itemprop="datePublished" content="[^"]*"[^>]*>[^<]*<\/span>\s*<span>([^<]*?)<\/span>/,
-    );
+    const cats = matchCategories(block);
     const views = block.match(/<span>([\d.]+)万?浏览量<\/span>/);
     const id = url[1].match(/\d+/)?.[0] ?? "";
     items.push({
@@ -334,17 +361,11 @@ export function parseFeed(html: string, node: string, path: string, page: number
       url: `${base}${url[1]}`,
       title: title ? title[1].trim() : "",
       cover: coverUrl.startsWith("http") ? coverUrl : coverUrl ? `${base}${coverUrl}` : "",
-      published: pub?.[1] ?? "",
+      published: pub,
       author: author?.[1].trim() ?? "",
       // The span right after the date is the category list on both skins; guard
       // against a skin that places the views span there instead.
-      categories: cats
-        ? cats[1]
-            .replace(/[•]/g, "")
-            .split(",")
-            .map(c => c.trim())
-            .filter(Boolean)
-        : [],
+      categories: cats,
       // keep the raw count ("8.4万" reads nicer than 84000); empty on some skins
       views: views ? views[1] : "",
     });
@@ -373,14 +394,12 @@ export function parseSearch(html: string, node: string, path: string, page: numb
       /itemprop="url mainEntityOfPage" content="(?:[^"]*?)?(\/archives\/\d+\/)"/,
     );
     if (!url) continue;
-    const pub = block.match(/itemprop="datePublished" content="([^"]+)"/);
+    const pub = matchPub(block);
     if (!pub) continue;
     const title = block.match(/itemprop="headline"[^>]*>([\s\S]*?)<\/h2>/);
     const coverUrl = matchCardCover(block);
     const author = block.match(/itemprop="author"[^>]*>\s*([^<]+?)\s*•/);
-    const cats = block.match(
-      /itemprop="datePublished" content="[^"]*"[^>]*>[^<]*<\/span>\s*<span>([^<]*?)<\/span>/,
-    );
+    const cats = matchCategories(block);
     const views = block.match(/<span>([\d.]+)万?浏览量<\/span>/);
     const id = url[1].match(/\d+/)?.[0] ?? "";
     items.push({
@@ -388,11 +407,9 @@ export function parseSearch(html: string, node: string, path: string, page: numb
       url: `${base}${url[1]}`,
       title: title ? stripTags(title[1]).trim() : "",
       cover: coverUrl.startsWith("http") ? coverUrl : coverUrl ? `${base}${coverUrl}` : "",
-      published: pub?.[1] ?? "",
+      published: pub,
       author: author?.[1].trim() ?? "",
-      categories: cats
-        ? cats[1].replace(/[•]/g, "").split(",").map(c => c.trim()).filter(Boolean)
-        : [],
+      categories: cats,
       views: views ? views[1] : "",
     });
   }
