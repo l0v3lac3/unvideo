@@ -49,6 +49,13 @@
  *  - feed: fetch the list (viewkeys and covers are genuine even when the
  *    list is flagged) and enrich each card with the real title/date/stats
  *    from its ungated HD page (batched, cached in-process).
+ *
+ * Cloudflare WAF on the video pages (verified 2026-12-10): `view_video.php`
+ * and `view_video_hd.php` serve a managed challenge (403 "Just a moment...")
+ * to clients whose request carries NO `c=` query parameter — the site puts a
+ * `c=<token>` on every link it renders to a video page. Any `c=` value works
+ * (not validated, not session-bound); list pages (v.php, search_result.php,
+ * index.php) are NOT challenged. cfToken() mints a token of the same shape.
  */
 
 import { HttpError } from "../proxy";
@@ -103,6 +110,34 @@ const FETCH_HEADERS: Record<string, string> = {
 function loginCookie(): string | undefined {
   const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
   return env?.N91_COOKIES || undefined;
+}
+
+/**
+ * The `c=` token Cloudflare's WAF demands on the video pages. Every link the
+ * site itself renders to a video page carries `c=<token>` (43 chars of
+ * [0-9A-Za-z_-], issued with each list page); the WAF issues a managed
+ * challenge for `view_video*.php` requests WITHOUT it (verified 2026-12-10:
+ * no c → 403 "Just a moment...", any c — even a fake one — → 200 clean page,
+ * and the value is not validated nor session-bound). Mint a random token of
+ * the same shape per request.
+ */
+const CF_TOKEN_CHARS =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+function cfToken(): string {
+  const len = 43;
+  const crypto = (globalThis as { crypto?: { getRandomValues?: (a: Uint8Array) => Uint8Array } })
+    .crypto;
+  if (crypto?.getRandomValues) {
+    const bytes = crypto.getRandomValues(new Uint8Array(len));
+    let s = "";
+    for (const b of bytes) s += CF_TOKEN_CHARS[b % CF_TOKEN_CHARS.length];
+    return s;
+  }
+  let s = "";
+  for (let i = 0; i < len; i++) {
+    s += CF_TOKEN_CHARS[Math.floor(Math.random() * CF_TOKEN_CHARS.length)];
+  }
+  return s;
 }
 
 async function fetchText(
@@ -652,7 +687,7 @@ async function fetchHdMetas(
       batch.map(async (item) => {
         const hit = hdCache.get(item.viewkey);
         if (hit !== undefined) return hit;
-        const url = `${node}/view_video_hd.php?viewkey=${item.viewkey}`;
+        const url = `${node}/view_video_hd.php?viewkey=${item.viewkey}&c=${cfToken()}`;
         try {
           const html = await fetchText(
             url,
@@ -891,8 +926,8 @@ export const nineOneSource: Source = {
     const node = nodeForRequest(nodeOverride);
     const vk = path.match(/^\/view\/([0-9a-f]{6,40})\/?$/i);
     if (!vk) throw new HttpError(400, "article path must look like /view/<viewkey>/");
-    const stdUrl = `${node}/view_video.php?viewkey=${vk[1]}`;
-    const hdUrl = `${node}/view_video_hd.php?viewkey=${vk[1]}`;
+    const stdUrl = `${node}/view_video.php?viewkey=${vk[1]}&c=${cfToken()}`;
+    const hdUrl = `${node}/view_video_hd.php?viewkey=${vk[1]}&c=${cfToken()}`;
 
     const [stdHtml, hdHtml] = await Promise.all([
       // The standard page carries the stream URL; it needs the login cookie
