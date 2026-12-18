@@ -57,12 +57,6 @@ export function Player({ source }: { source: StreamSource | null }) {
       video.load();
     };
 
-    const play = () => {
-      void video.play().catch(() => {
-        /* autoplay may be blocked by the browser; the controls still work */
-      });
-    };
-
     const mountHls = (playlistUrl: string, upstreamUrl: string) => {
       setStream({
         videoUrl: upstreamUrl,
@@ -92,7 +86,6 @@ export function Player({ source }: { source: StreamSource | null }) {
           instance.on(Hls.Events.MANIFEST_PARSED, () => {
             if (cancelled) return;
             setStatus({ kind: 'ready', message: '播放就绪' });
-            play();
           });
           // A fragment that actually landed means the network is fine again —
           // clear the transient retry note.
@@ -148,7 +141,6 @@ export function Player({ source }: { source: StreamSource | null }) {
             () => {
               if (cancelled) return;
               setStatus({ kind: 'ready', message: '播放就绪' });
-              play();
             },
             { once: true },
           );
@@ -190,7 +182,6 @@ export function Player({ source }: { source: StreamSource | null }) {
           () => {
             if (cancelled) return;
             setStatus({ kind: 'ready', message: '播放就绪' });
-            play();
           },
           { once: true },
         );
@@ -208,7 +199,7 @@ export function Player({ source }: { source: StreamSource | null }) {
   return (
     <div className="player">
       <div className="video-frame">
-        <video ref={videoRef} controls autoPlay playsInline />
+        <video ref={videoRef} controls playsInline />
       </div>
       <p className={`status status-${status.kind}`}>
         {status.kind === 'ready' ? '✅ ' : ''}

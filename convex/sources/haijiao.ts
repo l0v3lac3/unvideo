@@ -344,9 +344,12 @@ async function fetchText(
 }
 
 /**
- * Media fetch for /api/media and /api/img. The CDN validates the referer —
- * it must be the player origin (403 without it, or with any other referer).
- * Range is forwarded for byte-range playback.
+ * Media fetch for /api/media and /api/img. The CDNs validate the referer,
+ * but differently: the video CDN (*.sssrr.org) requires the player origin
+ * (403 otherwise), while the image CDN (haijiaoluv.top) REJECTS the player
+ * origin and wants the site's own referer (403 for player/github origins,
+ * 200 for none or the site) — pick per host. Range is forwarded for
+ * byte-range playback.
  */
 export async function fetchTarget(
   target: string,
@@ -355,9 +358,11 @@ export async function fetchTarget(
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
   try {
+    const host = new URL(target).hostname;
+    const isVideoCdn = host === "sssrr.org" || host.endsWith(".sssrr.org");
     const headers: Record<string, string> = {
       "User-Agent": BROWSER_UA,
-      Referer: PLAYER_BASE + "/",
+      Referer: isVideoCdn ? PLAYER_BASE + "/" : HAIJIAO_BASE + "/",
       Accept: "*/*",
     };
     if (init?.range) headers.Range = init.range;

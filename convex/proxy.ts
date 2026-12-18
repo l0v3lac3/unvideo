@@ -257,9 +257,9 @@ export function imageContentType(data: Uint8Array): string {
   if (
     data.length > 5 &&
     data[0] === 0x52 &&
-    data[1] === 0x57 &&
-    data[2] === 0x56 &&
-    data[3] === 0x55
+    data[1] === 0x49 &&
+    data[2] === 0x46 &&
+    data[3] === 0x46
   ) {
     return "image/webp";
   }
