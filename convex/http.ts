@@ -287,7 +287,11 @@ http.route({
       const path = source.matchArticle?.(rawPath) ?? rawPath;
       if (!path) throw new HttpError(400, "not an article path");
       const nodeOverride = params.get("node") || undefined;
-      const article = await source.article(path, nodeOverride);
+      const article = await source.article(
+        path,
+        nodeOverride,
+        new URL(req.url).origin,
+      );
       return json(await signArticleImages(article, source, new URL(req.url).origin));
     } catch (error) {
       return fail(error);
@@ -296,6 +300,11 @@ http.route({
 });
 
 // Stream media (transformed + optionally playlist-rewritten) to the player.
+// Byte-range playback is supported: the browser's Range header is forwarded
+// to the upstream (clamped to a window so one response stays under Convex's
+// 100 MiB cap), and 206/416 responses pass through with their ranges.
+const MEDIA_WINDOW_BYTES = 16 * 1024 * 1024;
+
 http.route({
   path: "/api/media",
   method: "GET",
@@ -326,8 +335,42 @@ http.route({
         }
       }
 
-      const fetcher = source.fetchTarget ?? ((t: string) => fetchWithUa(t, undefined));
-      const res = await fetcher(target);
+      const rangeHeader = req.headers.get("range") ?? undefined;
+      let forwardRange = rangeHeader;
+      if (rangeHeader) {
+        const rm = /^bytes=(\d+)-(\d*)$/.exec(rangeHeader);
+        if (rm) {
+          const start = Number(rm[1]);
+          const end = rm[2] ? Number(rm[2]) : start + MEDIA_WINDOW_BYTES - 1;
+          if (end - start + 1 > MEDIA_WINDOW_BYTES) {
+            forwardRange = `bytes=${start}-${start + MEDIA_WINDOW_BYTES - 1}`;
+          }
+        }
+      } else {
+        // No Range: cap the request to a window so a large file cannot blow
+        // the 64 MiB action-memory budget when buffered. Video players always
+        // send Range; this only affects manual full-file fetches (they get
+        // the first window, with Content-Range stating the full size).
+        forwardRange = `bytes=0-${MEDIA_WINDOW_BYTES - 1}`;
+      }
+
+      const fetcher =
+        source.fetchTarget ??
+        ((t: string, init?: { range?: string }) =>
+          fetchWithUa(t, undefined, undefined, init?.range));
+      const res = await fetcher(
+        target,
+        forwardRange ? { range: forwardRange } : undefined,
+      );
+      if (res.status === 416) {
+        return new Response(null, {
+          status: 416,
+          headers: {
+            ...CORS,
+            "Content-Range": res.headers.get("content-range") ?? "bytes */*",
+          },
+        });
+      }
       if (!res.ok) throw new HttpError(502, `upstream returned ${res.status}`);
       const bytes = new Uint8Array(await res.arrayBuffer());
       const payload = source.transformMedia ? source.transformMedia(bytes) : bytes;
@@ -352,15 +395,19 @@ http.route({
         });
       }
 
+      const headers: Record<string, string> = {
+        ...CORS,
+        "Content-Type": contentType,
+        // Segments are immutable; letting the browser keep them avoids
+        // re-pulling the same bytes through the deployment.
+        "Cache-Control": "public, max-age=31536000, immutable",
+      };
+      if (res.status === 206) {
+        headers["Content-Range"] = res.headers.get("content-range") ?? "";
+      }
       return new Response(payload.slice().buffer, {
-        status: 200,
-        headers: {
-          ...CORS,
-          "Content-Type": contentType,
-          // Segments are immutable; letting the browser keep them avoids
-          // re-pulling the same bytes through the deployment.
-          "Cache-Control": "public, max-age=31536000, immutable",
-        },
+        status: res.status === 206 ? 206 : 200,
+        headers,
       });
     } catch (error) {
       return fail(error);

@@ -81,6 +81,15 @@ export const SOURCES: FrontendSource[] = [
     feed: (path, page, node) => getFeed('kanav', path, page, node),
     article: (path, node) => getArticle('kanav', path, node),
   },
+  {
+    id: 'haijiao',
+    label: '海角情',
+    desc: '海角社区资源：分类浏览、分段视频（服务端 AES 解密 + 代理播放）',
+    kind: 'feed',
+    siteInfo: () => getSiteInfo('haijiao'),
+    feed: (path, page, node) => getFeed('haijiao', path, page, node),
+    article: (path, node) => getArticle('haijiao', path, node),
+  },
 ];
 
 export function sourceById(

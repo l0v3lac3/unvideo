@@ -185,8 +185,9 @@ export interface Source {
   siteInfo?(): Promise<SiteInfo>;
   /** List one page of a feed (path e.g. `/`, `/category/<slug>/`, `/search/<query>/`). */
   feed?(path: string, page: number, nodeOverride?: string): Promise<FeedPage>;
-  /** Resolve one article page. */
-  article?(path: string, nodeOverride?: string): Promise<Article>;
+  /** Resolve one article page. `origin` is this deployment's origin, for
+   *  adapters that mint signed media URLs inside the article model. */
+  article?(path: string, nodeOverride?: string, origin?: string): Promise<Article>;
   /** Normalize an article reference to its canonical path; null if not one. */
   matchArticle?(value: string): string | null;
 
@@ -195,8 +196,12 @@ export interface Source {
   imageHosts?(host: string): boolean;
   /** Byte transform for proxied images (e.g. decrypt). */
   transformImage?(data: Uint8Array): Promise<Uint8Array>;
-  /** Source-specific upstream fetch (headers/referer). Default: UA fetch. */
-  fetchTarget?(target: string): Promise<Response>;
+  /**
+   * Source-specific upstream fetch (headers/referer/range). Default: UA
+   * fetch. `init.range` carries the browser's Range header for byte-range
+   * playback; adapters that don't care may ignore it.
+   */
+  fetchTarget?(target: string, init?: { range?: string }): Promise<Response>;
 }
 
 /** Method-based: a source with `matchUrl` + `resolve` can resolve page URLs. */

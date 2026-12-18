@@ -28,21 +28,25 @@ export const UA =
 
 export const FETCH_TIMEOUT_MS = 20_000;
 
-/** Generic upstream fetch with a browser UA, optional referer and timeout. */
+/** Generic upstream fetch with a browser UA, optional referer and timeout.
+ *  `range` forwards a browser Range header for byte-range playback. */
 export async function fetchWithUa(
   target: string,
   referer: string | undefined,
   timeoutMs: number = FETCH_TIMEOUT_MS,
+  range?: string,
 ): Promise<Response> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
+    const headers: Record<string, string> = {
+      "User-Agent": UA,
+      Referer: referer ?? "",
+      Accept: "*/*",
+    };
+    if (range) headers.Range = range;
     return await fetch(target, {
-      headers: {
-        "User-Agent": UA,
-        Referer: referer ?? "",
-        Accept: "*/*",
-      },
+      headers,
       signal: ctrl.signal,
       redirect: "follow",
     });

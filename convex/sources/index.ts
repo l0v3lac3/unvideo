@@ -4,6 +4,7 @@
  */
 
 import { HttpError } from "../proxy";
+import { haijiaoSource } from "./haijiao";
 import { kanavSource } from "./kanav";
 import { nineOneSource } from "./91porn";
 import { cg51Source, legacyNodeInfo } from "./cg51";
@@ -17,6 +18,7 @@ export const SOURCES: Source[] = [
   nineOneSource,
   t66ySource,
   kanavSource,
+  haijiaoSource,
 ];
 
 const byId = new Map<string, Source>(SOURCES.map((s) => [s.id, s]));
