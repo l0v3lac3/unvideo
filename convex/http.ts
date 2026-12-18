@@ -341,8 +341,11 @@ http.route({
         const rm = /^bytes=(\d+)-(\d*)$/.exec(rangeHeader);
         if (rm) {
           const start = Number(rm[1]);
-          const end = rm[2] ? Number(rm[2]) : start + MEDIA_WINDOW_BYTES - 1;
-          if (end - start + 1 > MEDIA_WINDOW_BYTES) {
+          const hasEnd = rm[2] !== "";
+          const end = hasEnd ? Number(rm[2]) : start + MEDIA_WINDOW_BYTES - 1;
+          // Open-ended ranges ("bytes=N-") and ranges wider than the window
+          // are clamped; the browser's initial "bytes=0-" probe included.
+          if (!hasEnd || end - start + 1 > MEDIA_WINDOW_BYTES) {
             forwardRange = `bytes=${start}-${start + MEDIA_WINDOW_BYTES - 1}`;
           }
         }
@@ -374,7 +377,7 @@ http.route({
       if (!res.ok) throw new HttpError(502, `upstream returned ${res.status}`);
       const bytes = new Uint8Array(await res.arrayBuffer());
       const payload = source.transformMedia ? source.transformMedia(bytes) : bytes;
-      const contentType = contentTypeFor(payload);
+      const contentType = source.mediaContentType ?? contentTypeFor(payload);
 
       if (contentType === "application/vnd.apple.mpegurl") {
         const origin = new URL(req.url).origin;

@@ -202,6 +202,13 @@ export interface Source {
    * playback; adapters that don't care may ignore it.
    */
   fetchTarget?(target: string, init?: { range?: string }): Promise<Response>;
+  /**
+   * Content-Type for /api/media payloads, overriding byte sniffing. Use
+   * when the served bytes are slices of a larger file (mid-file ranges have
+   * no recognizable header) — otherwise the sniff falls back to
+   * octet-stream and the browser's ORB blocks it for `<video>` playback.
+   */
+  mediaContentType?: string;
 }
 
 /** Method-based: a source with `matchUrl` + `resolve` can resolve page URLs. */

@@ -779,6 +779,11 @@ export const haijiaoSource: Source = {
   /** The CDN validates UA + referer; forward Range for byte playback. */
   fetchTarget,
 
+  /** /api/media always serves /sora/ MP4 files; mid-file byte-range slices
+   *  have no ftyp header for sniffing, and octet-stream gets ORB-blocked by
+   *  the `<video>` element — declare the type instead. */
+  mediaContentType: "video/mp4",
+
   async siteInfo(): Promise<SiteInfo> {
     let categories: SiteCategory[] = [];
     try {
