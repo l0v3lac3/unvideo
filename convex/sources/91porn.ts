@@ -103,7 +103,8 @@ const FETCH_HEADERS: Record<string, string> = {
 
 /**
  * Optional logged-in session cookie (Convex env `N91_COOKIES`). 91porn gates
- * videos newer than ~3 days behind login; the cookie unlocks their stream
+ * videos newer than N days behind login (N is stated in the page notice:
+ * 3 before 2026-12, 10 since 2026-12-22); the cookie unlocks their stream
  * URL. Applied only to the standard page + /vlk.php (the video path) so a
  * stale cookie degrades to the "gated" note instead of breaking the feed.
  */
@@ -976,14 +977,19 @@ export const nineOneSource: Source = {
       : null;
 
     // The site gates recent videos behind login ("guests can watch videos
-    // from 3+ days ago"). Gated pages carry that notice; when the video URL
+    // from N days ago" — N is stated in the notice; 3 before 2026-12, 10
+    // since 2026-12-22). Gated pages carry that notice; when the video URL
     // is absent and the page is gated, surface the reason instead of
     // silently showing no player.
     const gated = /游客可以观看|仅限登录用户观看/.test(stdHtml || "");
+    const gateDays = stdHtml?.match(/游客可以观看\s*(\d+)\s*天/)?.[1];
+    const gateNote = gateDays
+      ? `⚠️ 该视频过新（近 ${gateDays} 天），91porn 目前仅限登录用户观看，游客只能看 ${gateDays} 天前的视频。`
+      : "⚠️ 该视频过新，91porn 目前仅限登录用户观看，游客只能看部分近期视频。";
     const videoNote: string | null = video
       ? null
       : gated
-        ? "⚠️ 该视频过新（近 3 天），91porn 目前仅限登录用户观看，游客只能看 3 天前的视频。"
+        ? gateNote
         : "⚠️ 该视频没有可解析的视频源。";
 
     if (!video && !title && titleSprites.length === 0) {
